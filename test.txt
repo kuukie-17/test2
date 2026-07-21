@@ -1,1 +1,158 @@
-efrefrfrf
+		-- Loading Fluent UI Library
+		local Fluent = loadstring(game:HttpGet("https://github.com/dawid-scripts/Fluent/releases/latest/download/main.lua"))()
+
+		-- Initializing the Window
+		local Window = Fluent:CreateWindow({
+			Title = "Vanguard",
+			SubTitle = "Crystal ESP Hub",
+			TabWidth = 160,
+			Size = UDim2.fromOffset(580, 460),
+			Acrylic = true,
+			Theme = "Dark",
+			MinimizeKey = Enum.KeyCode.LeftControl
+		})
+
+		-- Creating structured Tabs
+		local Tabs = {
+			Main = Window:AddTab({ Title = "Visual ESP Hub", Icon = "eye" }),
+			Settings = Window:AddTab({ Title = "Settings", Icon = "settings" })
+		}
+		
+		local Workspace = game:GetService("Workspace")
+		local thingsFolder = Workspace:FindFirstChild("Things")
+		local thingsCrystals = thingsFolder and thingsFolder:FindFirstChild("Crystals")
+		local droppedCrystals = Workspace:FindFirstChild("Dropped Crystals") or Workspace:FindFirstChild("DroppedCrystals")
+		local localPlayer = game:GetService("Players").LocalPlayer
+		
+		local filterTier = nil
+		local filterValue = nil
+		local filterLuck = nil
+		local minWeightSelected = 0
+		local maxWeightSelected = 10000 
+		local scriptRunning = true
+		
+		local activeHighlights = {}
+		local activeBillboards = {}
+		
+		local function Notify(title, content, duration)
+			Fluent:Notify({
+				Title = title or "Notification",
+				Content = content or "",
+				Duration = duration or 3
+			})
+		end
+		
+		
+		local function clearVisuals()
+			for _, hl in ipairs(activeHighlights) do if hl and hl.Parent then hl:Destroy() end end
+			for _, bb in ipairs(activeBillboards) do if bb and bb.Parent then bb:Destroy() end end
+			activeHighlights = {}
+			activeBillboards = {}
+		end
+	
+		
+
+		-- ==========================================
+		-- Interface Building (Fluent Framework)
+		-- ==========================================
+
+		-- Left Section: Search Parameters
+		local FilterBox = Tabs.Main:AddSection("Search Parameters")
+
+		FilterBox:AddInput("TierInput", {
+			Title = "Filter by Tier Match (1-6)",
+			Default = "",
+			Placeholder = "Empty = All",
+			Numeric = true,
+			Finished = false,
+			Callback = function(Value)
+				print("Value filter:", Value)
+			end
+		})
+
+		FilterBox:AddInput("ValueInput", {
+			Title = "Filter by Minimum Value",
+			Default = "",
+			Placeholder = "Ex: 100000",
+			Numeric = true,
+			Finished = false,
+			Callback = function(Value)
+				print("Value filter:", Value)
+			end
+		})
+
+		FilterBox:AddInput("LuckInput", {
+			Title = "Filter by Minimum Luck (%)",
+			Default = "",
+			Placeholder = "Ex: 50",
+			Numeric = true,
+			Finished = false,
+			Callback = function(Value)
+				print("Luck filter:", Value)
+			end
+		})
+
+		FilterBox:AddInput("MinWeightInput", {
+			Title = "Weight Range: FROM (Kg)",
+			Default = "0",
+			Placeholder = "0 - 10000",
+			Numeric = true,
+			Finished = false,
+			Callback = function(Value)
+				print("Min weight:", Value)
+			end
+		})
+
+		FilterBox:AddInput("MaxWeightInput", {
+			Title = "Weight Range: TO (Kg)",
+			Default = "10000",
+			Placeholder = "0 - 10000",
+			Numeric = true,
+			Finished = false,
+			Callback = function(Value)
+				print("Max weight:", Value)
+			end
+		})
+
+		-- Right Section: Execution Engine
+		local ActionBox = Tabs.Main:AddSection("Execution Engine")
+	
+
+		ActionBox:AddButton({
+			Title = "Target Absolute Best Crystal",
+			Description = "Finds the single best crystal",
+			Callback = function()
+				print("Best crystal button clicked")
+			end
+		})
+
+		ActionBox:AddButton({
+			Title = "Execute Custom Query Filters",
+			Description = "Runs filters with your parameters",
+			Callback = function()
+				Notify("Info","Custom filters button clicked", 5)
+			end
+		})
+
+		-- Settings Tab: Controls & Management
+		local CleanupBox = Tabs.Settings:AddSection("Controls & Management")
+
+		CleanupBox:AddButton({
+			Title = "Wipe Existing ESP Visuals",
+			Description = "Removes all highlights and billboards",
+			Callback = function()
+				print("Wipe visuals button clicked")
+			end
+		})
+
+		CleanupBox:AddButton({
+			Title = "🔴 Completely Unload Script",
+			Description = "Stops all loops and destroys UI",
+			Callback = function()
+				print("Unload button clicked")
+				Window:Destroy()
+			end
+		})
+
+		-- Select first tab by default
+		Tabs.Main:Select()
