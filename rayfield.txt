@@ -100,9 +100,9 @@ local function attachVisualsToCrystal(crystal, highlightColor)
 
     -- Clean Modernized 3D Info Billboard UI
     local billboard = Instance.new("BillboardGui")
-    billboard.Size = UDim2.new(0, 200, 0, 115)
+    billboard.Size = UDim2.new(0, 160, 0, 85)
     billboard.AlwaysOnTop = true  
-    billboard.StudsOffset = Vector3.new(0, 4.5, 0) 
+    billboard.StudsOffset = Vector3.new(0, 3.5, 0) 
     billboard.Adornee = targetPart
     billboard.Parent = targetPart
     table.insert(activeBillboards, billboard)
@@ -146,33 +146,33 @@ local function attachVisualsToCrystal(crystal, highlightColor)
     listLayout.Parent = mainFrame
 
     local headerLabel = Instance.new("TextLabel")
-    headerLabel.Size = UDim2.new(0, 180, 0, 22)
+    headerLabel.Size = UDim2.new(0, 145, 0, 18)
     headerLabel.BackgroundTransparency = 1
     headerLabel.TextColor3 = Color3.fromRGB(255, 255, 255)
     headerLabel.Font = Enum.Font.GothamBold
-    headerLabel.TextSize = 12
+    headerLabel.TextSize = 10
     headerLabel.RichText = true
     headerLabel.Text = string.format("%s<font color='#9b59b6'>%s</font> <font color='#FFA500'>[T%d]</font>", cName, sourceTag, tier)
     headerLabel.LayoutOrder = 1
     headerLabel.Parent = mainFrame
 
     local statsLabel = Instance.new("TextLabel")
-    statsLabel.Size = UDim2.new(0, 180, 0, 55)
+    statsLabel.Size = UDim2.new(0, 145, 0, 40)
     statsLabel.BackgroundTransparency = 1
     statsLabel.TextColor3 = Color3.fromRGB(220, 220, 225)
     statsLabel.Font = Enum.Font.GothamSemibold
-    statsLabel.TextSize = 11
+    statsLabel.TextSize = 9
     statsLabel.TextXAlignment = Enum.TextXAlignment.Left
     statsLabel.RichText = true
     statsLabel.LayoutOrder = 2
     statsLabel.Parent = mainFrame
 
     local distanceLabel = Instance.new("TextLabel")
-    distanceLabel.Size = UDim2.new(0, 180, 0, 15)
+    distanceLabel.Size = UDim2.new(0, 145, 0, 13)
     distanceLabel.BackgroundTransparency = 1
     distanceLabel.TextColor3 = Color3.fromRGB(150, 150, 160)
     distanceLabel.Font = Enum.Font.Gotham
-    distanceLabel.TextSize = 10
+    distanceLabel.TextSize = 8
     distanceLabel.LayoutOrder = 3
     distanceLabel.Parent = mainFrame
 
@@ -189,9 +189,8 @@ local function attachVisualsToCrystal(crystal, highlightColor)
             end
 
             statsLabel.Text = string.format(
-                "💰 <b>Value:</b> <font color='#00FF00'>%s</font>\n" ..
-                "⚖️ <b>Weight:</b> <font color='#3498db'>%.2f kg</font>\n" ..
-                "🍀 <b>Luck Bonus:</b> <font color='#1abc9c'>+%.0f%%</font>",
+                "<b>V:</b> <font color='#00FF00'>%s</font> | <b>W:</b> <font color='#3498db'>%.1fkg</font>\n" ..
+                "<b>Luck:</b> <font color='#1abc9c'>+%.0f%%</font>",
                 formatNumber(value), weight, displayLuck
             )
             
@@ -312,28 +311,21 @@ MainTab:CreateInput({
     end,
 })
 
--- Sliders bumped up to 10,000 Kg limits
-MainTab:CreateSlider({
-    Name = "Weight Range: FROM",
-    Range = {0, 10000},
-    Increment = 1,
-    Suffix = " Kg",
-    CurrentValue = 0,
-    Flag = "MinWeightSlider",
-    Callback = function(Value)
-        minWeightSelected = Value
+MainTab:CreateInput({
+    Name = "Weight Range: FROM (Kg)",
+    PlaceholderText = "0",
+    RemoveTextAfterFocusLost = false,
+    Callback = function(Text)
+        minWeightSelected = tonumber(Text) or 0
     end,
 })
 
-MainTab:CreateSlider({
-    Name = "Weight Range: TO",
-    Range = {0, 10000},
-    Increment = 1,
-    Suffix = " Kg",
-    CurrentValue = 10000,
-    Flag = "MaxWeightSlider",
-    Callback = function(Value)
-        maxWeightSelected = Value
+MainTab:CreateInput({
+    Name = "Weight Range: TO (Kg)",
+    PlaceholderText = "10000",
+    RemoveTextAfterFocusLost = false,
+    Callback = function(Text)
+        maxWeightSelected = tonumber(Text) or 10000
     end,
 })
 
