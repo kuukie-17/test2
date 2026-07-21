@@ -1,5 +1,5 @@
 -- ==========================================
--- Vanguard ESP Hub — Rayfield UI Edition
+-- Vanguard ESP Hub — Rayfield UI Edition v1.1
 -- ==========================================
 
 -- Loading the Rayfield library from official source
