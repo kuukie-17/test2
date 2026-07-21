@@ -1,5 +1,5 @@
 -- ==========================================
--- Vanguard ESP Hub — Rayfield UI Edition v1.1
+-- Vanguard ESP Hub — Rayfield UI Edition v1.2
 -- ==========================================
 
 -- Loading the Rayfield library from official source
@@ -100,9 +100,9 @@ local function attachVisualsToCrystal(crystal, highlightColor)
 
     -- Clean Modernized 3D Info Billboard UI
     local billboard = Instance.new("BillboardGui")
-    billboard.Size = UDim2.new(0, 160, 0, 85)
+    billboard.Size = UDim2.new(0, 110, 0, 48)
     billboard.AlwaysOnTop = true  
-    billboard.StudsOffset = Vector3.new(0, 3.5, 0) 
+    billboard.StudsOffset = Vector3.new(0, 2.2, 0)
     billboard.Adornee = targetPart
     billboard.Parent = targetPart
     table.insert(activeBillboards, billboard)
@@ -119,7 +119,7 @@ local function attachVisualsToCrystal(crystal, highlightColor)
     
     local stroke = Instance.new("UIStroke")
     stroke.Color = highlightColor
-    stroke.Thickness = 1.5
+    stroke.Thickness = 1
     stroke.Transparency = 0.2
     stroke.Parent = mainFrame
     mainFrame.Parent = billboard
@@ -139,40 +139,40 @@ local function attachVisualsToCrystal(crystal, highlightColor)
     local sourceTag = isDropped and " [DROPPED]" or ""
 
     local listLayout = Instance.new("UIListLayout")
-    listLayout.Padding = UDim.new(0, 4)
+    listLayout.Padding = UDim.new(0, 1)
     listLayout.SortOrder = Enum.SortOrder.LayoutOrder
     listLayout.HorizontalAlignment = Enum.HorizontalAlignment.Center
     listLayout.VerticalAlignment = Enum.VerticalAlignment.Center
     listLayout.Parent = mainFrame
 
     local headerLabel = Instance.new("TextLabel")
-    headerLabel.Size = UDim2.new(0, 145, 0, 18)
+    headerLabel.Size = UDim2.new(0, 105, 0, 12)
     headerLabel.BackgroundTransparency = 1
     headerLabel.TextColor3 = Color3.fromRGB(255, 255, 255)
     headerLabel.Font = Enum.Font.GothamBold
-    headerLabel.TextSize = 10
+    headerLabel.TextSize = 8
     headerLabel.RichText = true
     headerLabel.Text = string.format("%s<font color='#9b59b6'>%s</font> <font color='#FFA500'>[T%d]</font>", cName, sourceTag, tier)
     headerLabel.LayoutOrder = 1
     headerLabel.Parent = mainFrame
 
     local statsLabel = Instance.new("TextLabel")
-    statsLabel.Size = UDim2.new(0, 145, 0, 40)
+    statsLabel.Size = UDim2.new(0, 130, 0, 32)
     statsLabel.BackgroundTransparency = 1
     statsLabel.TextColor3 = Color3.fromRGB(220, 220, 225)
     statsLabel.Font = Enum.Font.GothamSemibold
-    statsLabel.TextSize = 9
+    statsLabel.TextSize = 7
     statsLabel.TextXAlignment = Enum.TextXAlignment.Left
     statsLabel.RichText = true
     statsLabel.LayoutOrder = 2
     statsLabel.Parent = mainFrame
 
     local distanceLabel = Instance.new("TextLabel")
-    distanceLabel.Size = UDim2.new(0, 145, 0, 13)
+    distanceLabel.Size = UDim2.new(0, 130, 0, 11)
     distanceLabel.BackgroundTransparency = 1
     distanceLabel.TextColor3 = Color3.fromRGB(150, 150, 160)
     distanceLabel.Font = Enum.Font.Gotham
-    distanceLabel.TextSize = 8
+    distanceLabel.TextSize = 7
     distanceLabel.LayoutOrder = 3
     distanceLabel.Parent = mainFrame
 
@@ -189,8 +189,7 @@ local function attachVisualsToCrystal(crystal, highlightColor)
             end
 
             statsLabel.Text = string.format(
-                "<b>V:</b> <font color='#00FF00'>%s</font> | <b>W:</b> <font color='#3498db'>%.1fkg</font>\n" ..
-                "<b>Luck:</b> <font color='#1abc9c'>+%.0f%%</font>",
+                "<font color='#00FF00'>%s</font> <font color='#3498db'>%.0fkg</font> <font color='#1abc9c'>%.0f%%</font>",
                 formatNumber(value), weight, displayLuck
             )
             
