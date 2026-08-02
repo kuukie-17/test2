@@ -1,5 +1,5 @@
 -- ==========================================
--- Vanguard ESP Hub — Rayfield UI Edition v1.4
+-- Vanguard ESP Hub — Rayfield UI Edition v1.5
 -- ==========================================
 
 -- Loading the Rayfield library from official source
@@ -32,7 +32,7 @@ local Window = Rayfield:CreateWindow({
 })
 
 -- Creating structured Tabs
-local MainTab = Window:CreateTab("Visual ESP Hub", "eye")
+local MainTab = Window:CreateTab("Visual ESP Hub v1.5", "eye")
 local SettingsTab = Window:CreateTab("Settings", "settings")
 
 -- Target Environment Paths
@@ -49,6 +49,8 @@ local minWeightSelected = 0
 local maxWeightSelected = 10000 
 local scriptRunning = true
 local hideUnfiltered = false -- NEW: toggle for hiding filtered-out crystals
+local autoRefreshEnabled = false -- NEW: auto-refresh filters every second
+local autoRefreshThread = nil -- NEW: track the running refresh thread
 
 -- Visual Object Memory Trackers
 local activeHighlights = {}
@@ -56,7 +58,6 @@ local activeBillboards = {}
 
 -- NEW: Track original transparency states to restore later
 local originalTransparency = {}
-local originalCanCollide = {}
 
 -- Safely clear visual objects from workspace
 local function clearVisuals()
@@ -66,25 +67,100 @@ local function clearVisuals()
     activeBillboards = {}
 end
 
--- NEW: Restore all crystals to visible
-local function restoreAllCrystals()
-    for crystal, data in pairs(originalTransparency) do
-        if crystal and crystal.Parent then
-            if crystal:IsA("BasePart") then
-                crystal.Transparency = data.transparency
-                crystal.CanCollide = data.canCollide
-            else
-                for _, part in ipairs(crystal:GetDescendants()) do
-                    if part:IsA("BasePart") then
-                        part.Transparency = data.parts[part] and data.parts[part].transparency or 0
-                        part.CanCollide = data.parts[part] and data.parts[part].canCollide or true
-                    end
+-- NEW: Disable and hide a crystal (invisible + non-collidable + disabled interactions)
+local function disableAndHideCrystal(crystal)
+    if crystal:IsA("BasePart") then
+        if not originalTransparency[crystal] then
+            originalTransparency[crystal] = {
+                transparency = crystal.Transparency,
+                canCollide = crystal.CanCollide,
+                enabled = crystal:GetAttribute("Enabled")
+            }
+        end
+        crystal.Transparency = 1
+        crystal.CanCollide = false
+        crystal:SetAttribute("Enabled", false)
+    else
+        if not originalTransparency[crystal] then
+            originalTransparency[crystal] = { parts = {} }
+            for _, part in ipairs(crystal:GetDescendants()) do
+                if part:IsA("BasePart") then
+                    originalTransparency[crystal].parts[part] = {
+                        transparency = part.Transparency,
+                        canCollide = part.CanCollide
+                    }
+                    part.CanCollide = false
+                    part.Transparency = 1
+                end
+            end
+        else
+            for _, part in ipairs(crystal:GetDescendants()) do
+                if part:IsA("BasePart") then
+                    part.CanCollide = false
+                    part.Transparency = 1
                 end
             end
         end
+        crystal:SetAttribute("Enabled", false)
+    end
+end
+
+-- NEW: Restore a crystal to its original visible and enabled state
+local function restoreCrystal(crystal)
+    local data = originalTransparency[crystal]
+    if not data then return end
+    
+    if crystal:IsA("BasePart") then
+        crystal.Transparency = data.transparency
+        crystal.CanCollide = data.canCollide
+        if data.enabled ~= nil then
+            crystal:SetAttribute("Enabled", data.enabled)
+        end
+    else
+        for _, part in ipairs(crystal:GetDescendants()) do
+            if part:IsA("BasePart") and data.parts[part] then
+                part.Transparency = data.parts[part].transparency
+                part.CanCollide = data.parts[part].canCollide
+            end
+        end
+    end
+    if data.enabled ~= nil then
+        crystal:SetAttribute("Enabled", data.enabled)
+    end
+end
+
+-- NEW: Restore all crystals to visible and enabled
+local function restoreAllCrystals()
+    for crystal, _ in pairs(originalTransparency) do
+        if crystal and crystal.Parent then
+            restoreCrystal(crystal)
+        end
     end
     originalTransparency = {}
-    originalCanCollide = {}
+end
+
+-- NEW: Start auto-refreshing filters every second
+local function startAutoRefresh()
+    if autoRefreshThread then return end -- already running
+    autoRefreshThread = task.spawn(function()
+        while autoRefreshEnabled and scriptRunning do
+            task.wait(1)
+            if autoRefreshEnabled and scriptRunning then
+                if lastFilterMode == "best" then
+                    runFilters(true)
+                else
+                    runFilters(false)
+                end
+            end
+        end
+        autoRefreshThread = nil
+    end)
+end
+
+-- NEW: Stop auto-refresh
+local function stopAutoRefresh()
+    autoRefreshEnabled = false
+    autoRefreshThread = nil
 end
 
 -- Formats large values into clean metric displays
@@ -107,56 +183,6 @@ local function getAllCrystals()
         for _, c in ipairs(droppedCrystals:GetChildren()) do table.insert(list, c) end
     end
     return list
-end
-
--- NEW: Hide a crystal by making it fully transparent and non-collidable
-local function hideCrystal(crystal)
-    if crystal:IsA("BasePart") then
-        if not originalTransparency[crystal] then
-            originalTransparency[crystal] = {
-                transparency = crystal.Transparency,
-                canCollide = crystal.CanCollide
-            }
-        end
-        crystal.Transparency = 1
-        crystal.CanCollide = false
-    else
-        if not originalTransparency[crystal] then
-            originalTransparency[crystal] = { parts = {} }
-            for _, part in ipairs(crystal:GetDescendants()) do
-                if part:IsA("BasePart") then
-                    originalTransparency[crystal].parts[part] = {
-                        transparency = part.Transparency,
-                        canCollide = part.CanCollide
-                    }
-                end
-            end
-        end
-        for _, part in ipairs(crystal:GetDescendants()) do
-            if part:IsA("BasePart") then
-                part.Transparency = 1
-                part.CanCollide = false
-            end
-        end
-    end
-end
-
--- NEW: Show a crystal by restoring its original transparency
-local function showCrystal(crystal)
-    local data = originalTransparency[crystal]
-    if not data then return end
-    
-    if crystal:IsA("BasePart") then
-        crystal.Transparency = data.transparency
-        crystal.CanCollide = data.canCollide
-    else
-        for _, part in ipairs(crystal:GetDescendants()) do
-            if part:IsA("BasePart") and data.parts[part] then
-                part.Transparency = data.parts[part].transparency
-                part.CanCollide = data.parts[part].canCollide
-            end
-        end
-    end
 end
 
 -- Attaches outline highlights and 3D info panels
@@ -223,8 +249,11 @@ local function attachVisualsToCrystal(crystal, highlightColor)
     end)
 end
 
+local lastFilterMode = "custom" -- NEW: track which filter was last used
+
 -- Master Filtration Execution Engine
 local function runFilters(isBestOnly)
+    lastFilterMode = isBestOnly and "best" or "custom" -- NEW: track mode
     clearVisuals()
     restoreAllCrystals() -- NEW: reset visibility before filtering
     
@@ -278,8 +307,8 @@ local function runFilters(isBestOnly)
                 attachVisualsToCrystal(crystal, Color3.fromRGB(r, g, b))
                 matchCount = matchCount + 1
             elseif hideUnfiltered then
-                -- NEW: Hide crystals that don't match the filter
-                hideCrystal(crystal)
+                -- NEW: Disable and hide crystals that don't match the filter
+                disableAndHideCrystal(crystal)
             end
         end
     end
@@ -289,7 +318,7 @@ local function runFilters(isBestOnly)
         if hideUnfiltered then
             for _, crystal in ipairs(currentCrystals) do
                 if crystal ~= bestCrystal then
-                    hideCrystal(crystal)
+                    disableAndHideCrystal(crystal)
                 end
             end
         end
@@ -367,7 +396,7 @@ MainTab:CreateInput({
     end,
 })
 
--- NEW: Toggle for hiding unfiltered crystals
+-- NEW: Display Options Section
 MainTab:CreateSection("Display Options")
 
 MainTab:CreateToggle({
@@ -377,6 +406,19 @@ MainTab:CreateToggle({
         hideUnfiltered = Value
         if not Value then
             restoreAllCrystals()
+        end
+    end,
+})
+
+MainTab:CreateToggle({
+    Name = "Auto-Refresh Filters (1s)",
+    CurrentValue = false,
+    Callback = function(Value)
+        autoRefreshEnabled = Value
+        if Value then
+            startAutoRefresh()
+        else
+            stopAutoRefresh()
         end
     end,
 })
@@ -419,6 +461,7 @@ SettingsTab:CreateButton({
     Name = "🔴 Completely Unload Script",
     Callback = function()
         scriptRunning = false 
+        autoRefreshEnabled = false -- NEW: stop auto-refresh
         clearVisuals()
         restoreAllCrystals() -- NEW: restore everything before unloading
         Rayfield:Destroy()
