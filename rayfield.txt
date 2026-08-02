@@ -144,7 +144,7 @@ local function startAutoRefresh()
     if autoRefreshThread then return end -- already running
     autoRefreshThread = task.spawn(function()
         while autoRefreshEnabled and scriptRunning do
-            task.wait(1)
+            task.wait(0.1)
             if autoRefreshEnabled and scriptRunning then
                 if lastFilterMode == "best" then
                     runFilters(true)
