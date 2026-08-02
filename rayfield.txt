@@ -1,5 +1,5 @@
 -- ==========================================
--- Vanguard ESP Hub — Rayfield UI Edition v1.3
+-- Vanguard ESP Hub — Rayfield UI Edition v1.4
 -- ==========================================
 
 -- Loading the Rayfield library from official source
@@ -48,10 +48,15 @@ local filterLuck = nil
 local minWeightSelected = 0
 local maxWeightSelected = 10000 
 local scriptRunning = true
+local hideUnfiltered = false -- NEW: toggle for hiding filtered-out crystals
 
 -- Visual Object Memory Trackers
 local activeHighlights = {}
 local activeBillboards = {}
+
+-- NEW: Track original transparency states to restore later
+local originalTransparency = {}
+local originalCanCollide = {}
 
 -- Safely clear visual objects from workspace
 local function clearVisuals()
@@ -59,6 +64,27 @@ local function clearVisuals()
     for _, bb in ipairs(activeBillboards) do if bb and bb.Parent then bb:Destroy() end end
     activeHighlights = {}
     activeBillboards = {}
+end
+
+-- NEW: Restore all crystals to visible
+local function restoreAllCrystals()
+    for crystal, data in pairs(originalTransparency) do
+        if crystal and crystal.Parent then
+            if crystal:IsA("BasePart") then
+                crystal.Transparency = data.transparency
+                crystal.CanCollide = data.canCollide
+            else
+                for _, part in ipairs(crystal:GetDescendants()) do
+                    if part:IsA("BasePart") then
+                        part.Transparency = data.parts[part] and data.parts[part].transparency or 0
+                        part.CanCollide = data.parts[part] and data.parts[part].canCollide or true
+                    end
+                end
+            end
+        end
+    end
+    originalTransparency = {}
+    originalCanCollide = {}
 end
 
 -- Formats large values into clean metric displays
@@ -81,6 +107,56 @@ local function getAllCrystals()
         for _, c in ipairs(droppedCrystals:GetChildren()) do table.insert(list, c) end
     end
     return list
+end
+
+-- NEW: Hide a crystal by making it fully transparent and non-collidable
+local function hideCrystal(crystal)
+    if crystal:IsA("BasePart") then
+        if not originalTransparency[crystal] then
+            originalTransparency[crystal] = {
+                transparency = crystal.Transparency,
+                canCollide = crystal.CanCollide
+            }
+        end
+        crystal.Transparency = 1
+        crystal.CanCollide = false
+    else
+        if not originalTransparency[crystal] then
+            originalTransparency[crystal] = { parts = {} }
+            for _, part in ipairs(crystal:GetDescendants()) do
+                if part:IsA("BasePart") then
+                    originalTransparency[crystal].parts[part] = {
+                        transparency = part.Transparency,
+                        canCollide = part.CanCollide
+                    }
+                end
+            end
+        end
+        for _, part in ipairs(crystal:GetDescendants()) do
+            if part:IsA("BasePart") then
+                part.Transparency = 1
+                part.CanCollide = false
+            end
+        end
+    end
+end
+
+-- NEW: Show a crystal by restoring its original transparency
+local function showCrystal(crystal)
+    local data = originalTransparency[crystal]
+    if not data then return end
+    
+    if crystal:IsA("BasePart") then
+        crystal.Transparency = data.transparency
+        crystal.CanCollide = data.canCollide
+    else
+        for _, part in ipairs(crystal:GetDescendants()) do
+            if part:IsA("BasePart") and data.parts[part] then
+                part.Transparency = data.parts[part].transparency
+                part.CanCollide = data.parts[part].canCollide
+            end
+        end
+    end
 end
 
 -- Attaches outline highlights and 3D info panels
@@ -150,6 +226,7 @@ end
 -- Master Filtration Execution Engine
 local function runFilters(isBestOnly)
     clearVisuals()
+    restoreAllCrystals() -- NEW: reset visibility before filtering
     
     local bestCrystal = nil
     local maxTier, maxValue, maxLuck, maxWeight = -1, -1, -1, -1
@@ -200,20 +277,34 @@ local function runFilters(isBestOnly)
                 local b = crystal:GetAttribute("TierColorB") or 255
                 attachVisualsToCrystal(crystal, Color3.fromRGB(r, g, b))
                 matchCount = matchCount + 1
+            elseif hideUnfiltered then
+                -- NEW: Hide crystals that don't match the filter
+                hideCrystal(crystal)
             end
         end
     end
 
-    if isBestOnly and bestCrystal then
-        attachVisualsToCrystal(bestCrystal, Color3.fromRGB(255, 30, 30))
-        local isDropped = (droppedCrystals and bestCrystal.Parent == droppedCrystals)
-        local cLoc = isDropped and "Dropped Folder" or "Spawn Folder"
-        Rayfield:Notify({
-            Title = "Target Acquired",
-            Content = "Target Acquired inside: " .. cLoc,
-            Duration = 4,
-            Image = "crosshair"
-        })
+    if isBestOnly then
+        -- Hide all non-best crystals if toggle is on
+        if hideUnfiltered then
+            for _, crystal in ipairs(currentCrystals) do
+                if crystal ~= bestCrystal then
+                    hideCrystal(crystal)
+                end
+            end
+        end
+        
+        if bestCrystal then
+            attachVisualsToCrystal(bestCrystal, Color3.fromRGB(255, 30, 30))
+            local isDropped = (droppedCrystals and bestCrystal.Parent == droppedCrystals)
+            local cLoc = isDropped and "Dropped Folder" or "Spawn Folder"
+            Rayfield:Notify({
+                Title = "Target Acquired",
+                Content = "Target Acquired inside: " .. cLoc,
+                Duration = 4,
+                Image = "crosshair"
+            })
+        end
     elseif not isBestOnly then
         Rayfield:Notify({
             Title = "Scan Complete",
@@ -276,6 +367,20 @@ MainTab:CreateInput({
     end,
 })
 
+-- NEW: Toggle for hiding unfiltered crystals
+MainTab:CreateSection("Display Options")
+
+MainTab:CreateToggle({
+    Name = "Hide Unfiltered Crystals",
+    CurrentValue = false,
+    Callback = function(Value)
+        hideUnfiltered = Value
+        if not Value then
+            restoreAllCrystals()
+        end
+    end,
+})
+
 -- Action Section
 MainTab:CreateSection("Execution Engine")
 
@@ -300,6 +405,7 @@ SettingsTab:CreateButton({
     Name = "Wipe Existing ESP Visuals",
     Callback = function()
         clearVisuals()
+        restoreAllCrystals() -- NEW: also restore visibility
         Rayfield:Notify({
             Title = "Vanguard",
             Content = "All visual assets completely dropped.",
@@ -313,7 +419,8 @@ SettingsTab:CreateButton({
     Name = "🔴 Completely Unload Script",
     Callback = function()
         scriptRunning = false 
-        clearVisuals()       
+        clearVisuals()
+        restoreAllCrystals() -- NEW: restore everything before unloading
         Rayfield:Destroy()
     end,
 })
