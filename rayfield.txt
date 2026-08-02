@@ -1,5 +1,5 @@
 -- ==========================================
--- Vanguard ESP Hub — Rayfield UI Edition v1.5
+-- Vanguard ESP Hub — Rayfield UI Edition v1.6
 -- ==========================================
 
 -- Loading the Rayfield library from official source
@@ -32,7 +32,7 @@ local Window = Rayfield:CreateWindow({
 })
 
 -- Creating structured Tabs
-local MainTab = Window:CreateTab("Visual ESP Hub v1.5", "eye")
+local MainTab = Window:CreateTab("Visual ESP Hub v1.6", "eye")
 local SettingsTab = Window:CreateTab("Settings", "settings")
 
 -- Target Environment Paths
@@ -48,16 +48,23 @@ local filterLuck = nil
 local minWeightSelected = 0
 local maxWeightSelected = 10000 
 local scriptRunning = true
-local hideUnfiltered = false -- NEW: toggle for hiding filtered-out crystals
-local autoRefreshEnabled = false -- NEW: auto-refresh filters every second
-local autoRefreshThread = nil -- NEW: track the running refresh thread
+local hideUnfiltered = false -- toggle for hiding filtered-out crystals
+local autoRefreshEnabled = false -- auto-refresh filters every 100ms
+local autoRefreshThread = nil -- track the running refresh thread
+
+-- NEW: Soft delete mode options
+local softDeleteMode = false -- toggle for soft deleting unfiltered crystals
+local permanentDeleteMode = false -- toggle for permanently deleting unfiltered crystals
 
 -- Visual Object Memory Trackers
 local activeHighlights = {}
 local activeBillboards = {}
 
--- NEW: Track original transparency states to restore later
+-- Track original transparency states to restore later
 local originalTransparency = {}
+
+-- NEW: Recycle bin for soft-deleted crystals
+local softDeletedCrystals = {}
 
 -- Safely clear visual objects from workspace
 local function clearVisuals()
@@ -67,7 +74,7 @@ local function clearVisuals()
     activeBillboards = {}
 end
 
--- NEW: Disable and hide a crystal (invisible + non-collidable + disabled interactions)
+-- Disable and hide a crystal (invisible + non-collidable + disabled interactions)
 local function disableAndHideCrystal(crystal)
     if crystal:IsA("BasePart") then
         if not originalTransparency[crystal] then
@@ -105,7 +112,7 @@ local function disableAndHideCrystal(crystal)
     end
 end
 
--- NEW: Restore a crystal to its original visible and enabled state
+-- Restore a crystal to its original visible and enabled state
 local function restoreCrystal(crystal)
     local data = originalTransparency[crystal]
     if not data then return end
@@ -129,7 +136,7 @@ local function restoreCrystal(crystal)
     end
 end
 
--- NEW: Restore all crystals to visible and enabled
+-- Restore all crystals to visible and enabled
 local function restoreAllCrystals()
     for crystal, _ in pairs(originalTransparency) do
         if crystal and crystal.Parent then
@@ -139,7 +146,35 @@ local function restoreAllCrystals()
     originalTransparency = {}
 end
 
--- NEW: Start auto-refreshing filters every second
+-- NEW: Soft delete a crystal (clone + store + destroy original)
+local function softDeleteCrystal(crystal)
+    if softDeletedCrystals[crystal] then return end -- already soft-deleted
+    
+    local clone = crystal:Clone()
+    softDeletedCrystals[crystal] = {
+        clone = clone,
+        parent = crystal.Parent,
+        name = crystal.Name
+    }
+    crystal:Destroy()
+end
+
+-- NEW: Restore all soft-deleted crystals from recycle bin
+local function restoreSoftDeletedCrystals()
+    for originalRef, data in pairs(softDeletedCrystals) do
+        if data.clone and data.parent then
+            data.clone.Parent = data.parent
+        end
+    end
+    softDeletedCrystals = {}
+end
+
+-- NEW: Permanently delete a crystal
+local function permanentDeleteCrystal(crystal)
+    crystal:Destroy()
+end
+
+-- Start auto-refreshing filters every 100ms
 local function startAutoRefresh()
     if autoRefreshThread then return end -- already running
     autoRefreshThread = task.spawn(function()
@@ -157,7 +192,7 @@ local function startAutoRefresh()
     end)
 end
 
--- NEW: Stop auto-refresh
+-- Stop auto-refresh
 local function stopAutoRefresh()
     autoRefreshEnabled = false
     autoRefreshThread = nil
@@ -249,13 +284,13 @@ local function attachVisualsToCrystal(crystal, highlightColor)
     end)
 end
 
-local lastFilterMode = "custom" -- NEW: track which filter was last used
+local lastFilterMode = "custom" -- track which filter was last used
 
 -- Master Filtration Execution Engine
 local function runFilters(isBestOnly)
-    lastFilterMode = isBestOnly and "best" or "custom" -- NEW: track mode
+    lastFilterMode = isBestOnly and "best" or "custom" -- track mode
     clearVisuals()
-    restoreAllCrystals() -- NEW: reset visibility before filtering
+    restoreAllCrystals() -- reset visibility before filtering
     
     local bestCrystal = nil
     local maxTier, maxValue, maxLuck, maxWeight = -1, -1, -1, -1
@@ -306,18 +341,36 @@ local function runFilters(isBestOnly)
                 local b = crystal:GetAttribute("TierColorB") or 255
                 attachVisualsToCrystal(crystal, Color3.fromRGB(r, g, b))
                 matchCount = matchCount + 1
-            elseif hideUnfiltered then
-                -- NEW: Disable and hide crystals that don't match the filter
-                disableAndHideCrystal(crystal)
+            else
+                -- Handle unfiltered crystals based on mode
+                if permanentDeleteMode then
+                    permanentDeleteCrystal(crystal)
+                elseif softDeleteMode then
+                    softDeleteCrystal(crystal)
+                elseif hideUnfiltered then
+                    disableAndHideCrystal(crystal)
+                end
             end
         end
     end
 
     if isBestOnly then
-        -- Hide all non-best crystals if toggle is on
-        if hideUnfiltered then
+        -- Handle non-best crystals based on mode
+        if permanentDeleteMode then
             for _, crystal in ipairs(currentCrystals) do
-                if crystal ~= bestCrystal then
+                if crystal ~= bestCrystal and crystal.Parent then
+                    permanentDeleteCrystal(crystal)
+                end
+            end
+        elseif softDeleteMode then
+            for _, crystal in ipairs(currentCrystals) do
+                if crystal ~= bestCrystal and crystal.Parent then
+                    softDeleteCrystal(crystal)
+                end
+            end
+        elseif hideUnfiltered then
+            for _, crystal in ipairs(currentCrystals) do
+                if crystal ~= bestCrystal and crystal.Parent then
                     disableAndHideCrystal(crystal)
                 end
             end
@@ -396,7 +449,7 @@ MainTab:CreateInput({
     end,
 })
 
--- NEW: Display Options Section
+-- Display Options Section
 MainTab:CreateSection("Display Options")
 
 MainTab:CreateToggle({
@@ -411,7 +464,26 @@ MainTab:CreateToggle({
 })
 
 MainTab:CreateToggle({
-    Name = "Auto-Refresh Filters (1s)",
+    Name = "Soft Delete Unfiltered",
+    CurrentValue = false,
+    Callback = function(Value)
+        softDeleteMode = Value
+        if not Value then
+            restoreSoftDeletedCrystals()
+        end
+    end,
+})
+
+MainTab:CreateToggle({
+    Name = "Permanently Delete Unfiltered",
+    CurrentValue = false,
+    Callback = function(Value)
+        permanentDeleteMode = Value
+    end,
+})
+
+MainTab:CreateToggle({
+    Name = "Auto-Refresh Filters (100ms)",
     CurrentValue = false,
     Callback = function(Value)
         autoRefreshEnabled = Value
@@ -444,10 +516,23 @@ MainTab:CreateButton({
 SettingsTab:CreateSection("Controls & Management")
 
 SettingsTab:CreateButton({
+    Name = "Restore Soft-Deleted Crystals",
+    Callback = function()
+        restoreSoftDeletedCrystals()
+        Rayfield:Notify({
+            Title = "Vanguard",
+            Content = "All soft-deleted crystals restored.",
+            Duration = 2,
+            Image = "rotate-ccw"
+        })
+    end,
+})
+
+SettingsTab:CreateButton({
     Name = "Wipe Existing ESP Visuals",
     Callback = function()
         clearVisuals()
-        restoreAllCrystals() -- NEW: also restore visibility
+        restoreAllCrystals()
         Rayfield:Notify({
             Title = "Vanguard",
             Content = "All visual assets completely dropped.",
@@ -461,9 +546,10 @@ SettingsTab:CreateButton({
     Name = "🔴 Completely Unload Script",
     Callback = function()
         scriptRunning = false 
-        autoRefreshEnabled = false -- NEW: stop auto-refresh
+        autoRefreshEnabled = false
         clearVisuals()
-        restoreAllCrystals() -- NEW: restore everything before unloading
+        restoreAllCrystals()
+        restoreSoftDeletedCrystals()
         Rayfield:Destroy()
     end,
 })
