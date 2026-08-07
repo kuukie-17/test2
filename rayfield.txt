@@ -10,24 +10,24 @@ local Window = Rayfield:CreateWindow({
     Name = "Vanguard",
     LoadingTitle = "Vanguard ESP Hub",
     LoadingSubtitle = "Loading interface...",
-    Icon = 0, -- No icon
+    Icon = 0,
     Theme = "Default",
     ToggleUIKeybind = "K",
     DisableRayfieldPrompts = false,
     DisableBuildWarnings = false,
-    
+
     ConfigurationSaving = {
         Enabled = true,
         FolderName = "Vanguard",
         FileName = "VanguardConfig"
     },
-    
+
     Discord = {
         Enabled = false,
         Invite = "",
         RememberJoins = true
     },
-    
+
     KeySystem = false
 })
 
@@ -37,24 +37,26 @@ local SettingsTab = Window:CreateTab("Settings", "settings")
 
 -- Target Environment Paths
 local Workspace = game:GetService("Workspace")
-local thingsCrystals = Workspace:WaitForChild("Things"):WaitForChild("Crystals")
+local thingsFolder = Workspace:FindFirstChild("Things")
+local thingsCrystals = thingsFolder and thingsFolder:FindFirstChild("Crystals")
 local droppedCrystals = Workspace:FindFirstChild("Dropped Crystals") or Workspace:FindFirstChild("DroppedCrystals")
 local localPlayer = game:GetService("Players").LocalPlayer
+local UserInputService = game:GetService("UserInputService")
 
--- Filter State Management (Plain Integers, Max bumped to 10,000kg / 10 Tons)
+-- Filter State Management
 local filterTier = nil
 local filterValue = nil
 local filterLuck = nil
 local minWeightSelected = 0
 local maxWeightSelected = 10000 
 local scriptRunning = true
-local hideUnfiltered = false -- toggle for hiding filtered-out crystals
-local autoRefreshEnabled = false -- auto-refresh filters every 100ms
-local autoRefreshThread = nil -- track the running refresh thread
+local hideUnfiltered = false
+local autoRefreshEnabled = false
+local autoRefreshThread = nil
 
--- NEW: Soft delete mode options
-local softDeleteMode = false -- toggle for soft deleting unfiltered crystals
-local permanentDeleteMode = false -- toggle for permanently deleting unfiltered crystals
+-- Soft delete mode options
+local softDeleteMode = false
+local permanentDeleteMode = false
 
 -- Visual Object Memory Trackers
 local activeHighlights = {}
@@ -63,7 +65,7 @@ local activeBillboards = {}
 -- Track original transparency states to restore later
 local originalTransparency = {}
 
--- NEW: Recycle bin for soft-deleted crystals
+-- Recycle bin for soft-deleted crystals
 local softDeletedCrystals = {}
 
 -- Safely clear visual objects from workspace
@@ -74,7 +76,7 @@ local function clearVisuals()
     activeBillboards = {}
 end
 
--- Disable and hide a crystal (invisible + non-collidable + disabled interactions)
+-- Disable and hide a crystal
 local function disableAndHideCrystal(crystal)
     if crystal:IsA("BasePart") then
         if not originalTransparency[crystal] then
@@ -116,7 +118,7 @@ end
 local function restoreCrystal(crystal)
     local data = originalTransparency[crystal]
     if not data then return end
-    
+
     if crystal:IsA("BasePart") then
         crystal.Transparency = data.transparency
         crystal.CanCollide = data.canCollide
@@ -146,10 +148,10 @@ local function restoreAllCrystals()
     originalTransparency = {}
 end
 
--- NEW: Soft delete a crystal (clone + store + destroy original)
+-- Soft delete a crystal
 local function softDeleteCrystal(crystal)
-    if softDeletedCrystals[crystal] then return end -- already soft-deleted
-    
+    if softDeletedCrystals[crystal] then return end
+
     local clone = crystal:Clone()
     softDeletedCrystals[crystal] = {
         clone = clone,
@@ -159,7 +161,7 @@ local function softDeleteCrystal(crystal)
     crystal:Destroy()
 end
 
--- NEW: Restore all soft-deleted crystals from recycle bin
+-- Restore all soft-deleted crystals from recycle bin
 local function restoreSoftDeletedCrystals()
     for originalRef, data in pairs(softDeletedCrystals) do
         if data.clone and data.parent then
@@ -169,14 +171,14 @@ local function restoreSoftDeletedCrystals()
     softDeletedCrystals = {}
 end
 
--- NEW: Permanently delete a crystal
+-- Permanently delete a crystal
 local function permanentDeleteCrystal(crystal)
     crystal:Destroy()
 end
 
 -- Start auto-refreshing filters every 100ms
 local function startAutoRefresh()
-    if autoRefreshThread then return end -- already running
+    if autoRefreshThread then return end
     autoRefreshThread = task.spawn(function()
         while autoRefreshEnabled and scriptRunning do
             task.wait(0.1)
@@ -225,7 +227,6 @@ local function attachVisualsToCrystal(crystal, highlightColor)
     local targetPart = crystal:IsA("BasePart") and crystal or crystal:FindFirstChildWhichIsA("BasePart")
     if not targetPart then return end
 
-    -- Wallhack Silhouette Outline Glow
     local highlight = Instance.new("Highlight")
     highlight.FillColor = highlightColor
     highlight.OutlineColor = Color3.fromRGB(255, 255, 255)
@@ -235,7 +236,6 @@ local function attachVisualsToCrystal(crystal, highlightColor)
     highlight.Parent = crystal
     table.insert(activeHighlights, highlight)
 
-    -- Compact 3D Info Billboard (no box, no border)
     local billboard = Instance.new("BillboardGui")
     billboard.Size = UDim2.new(0, 200, 0, 14)
     billboard.AlwaysOnTop = true  
@@ -254,7 +254,6 @@ local function attachVisualsToCrystal(crystal, highlightColor)
     infoLabel.TextXAlignment = Enum.TextXAlignment.Center
     infoLabel.Parent = billboard
 
-    -- Dynamic compact info updates
     task.spawn(function()
         while scriptRunning and billboard and billboard.Parent and localPlayer.Character do
             local char = localPlayer.Character
@@ -265,13 +264,13 @@ local function attachVisualsToCrystal(crystal, highlightColor)
             local tier = crystal:GetAttribute("Tier") or 0
             local value = crystal:GetAttribute("Value") or 0
             local weight = crystal:GetAttribute("WeightKg") or 0
-            
+
             local rawLuck = crystal:GetAttribute("Luck") or crystal:GetAttribute("LuckBonus") or 0
             local displayLuck = rawLuck
             if rawLuck > 0 and rawLuck <= 1 then
                 displayLuck = rawLuck * 100 
             end
-            
+
             local isDropped = (droppedCrystals and crystal.Parent == droppedCrystals)
             local sourceTag = isDropped and " [DROPPED]" or ""
 
@@ -284,14 +283,14 @@ local function attachVisualsToCrystal(crystal, highlightColor)
     end)
 end
 
-local lastFilterMode = "custom" -- track which filter was last used
+local lastFilterMode = "custom"
 
 -- Master Filtration Execution Engine
 local function runFilters(isBestOnly)
-    lastFilterMode = isBestOnly and "best" or "custom" -- track mode
+    lastFilterMode = isBestOnly and "best" or "custom"
     clearVisuals()
-    restoreAllCrystals() -- reset visibility before filtering
-    
+    restoreAllCrystals()
+
     local bestCrystal = nil
     local maxTier, maxValue, maxLuck, maxWeight = -1, -1, -1, -1
     local matchCount = 0
@@ -329,7 +328,6 @@ local function runFilters(isBestOnly)
                 maxWeight, bestCrystal = crystalWeight, crystal
             end
         else
-            -- Direct Integer Weight Range Check Logic
             local passesTier = (not filterTier) or (crystalTier == filterTier)
             local passesValue = (not filterValue) or (crystalValue >= filterValue)
             local passesLuck = (not filterLuck) or (crystalLuck >= filterLuck)
@@ -342,7 +340,6 @@ local function runFilters(isBestOnly)
                 attachVisualsToCrystal(crystal, Color3.fromRGB(r, g, b))
                 matchCount = matchCount + 1
             else
-                -- Handle unfiltered crystals based on mode
                 if permanentDeleteMode then
                     permanentDeleteCrystal(crystal)
                 elseif softDeleteMode then
@@ -355,7 +352,6 @@ local function runFilters(isBestOnly)
     end
 
     if isBestOnly then
-        -- Handle non-best crystals based on mode
         if permanentDeleteMode then
             for _, crystal in ipairs(currentCrystals) do
                 if crystal ~= bestCrystal and crystal.Parent then
@@ -375,7 +371,7 @@ local function runFilters(isBestOnly)
                 end
             end
         end
-        
+
         if bestCrystal then
             attachVisualsToCrystal(bestCrystal, Color3.fromRGB(255, 30, 30))
             local isDropped = (droppedCrystals and bestCrystal.Parent == droppedCrystals)
@@ -396,6 +392,17 @@ local function runFilters(isBestOnly)
         })
     end
 end
+
+-- Keyboard shortcuts
+UserInputService.InputBegan:Connect(function(input, gameProcessed)
+    if gameProcessed then return end
+
+    if input.KeyCode == Enum.KeyCode.B then
+        runFilters(true)
+    elseif input.KeyCode == Enum.KeyCode.F then
+        runFilters(false)
+    end
+end)
 
 -- ==========================================
 -- Interface Building (Rayfield Framework)
@@ -497,6 +504,26 @@ MainTab:CreateToggle({
 
 -- Action Section
 MainTab:CreateSection("Execution Engine")
+
+MainTab:CreateKeybind({
+    Name = "Target Best Crystal Keybind",
+    CurrentKeybind = "B",
+    HoldToInteract = false,
+    Flag = "BestCrystalKeybind",
+    Callback = function(Keybind)
+        runFilters(true)
+    end,
+})
+
+MainTab:CreateKeybind({
+    Name = "Execute Filters Keybind",
+    CurrentKeybind = "F",
+    HoldToInteract = false,
+    Flag = "ExecuteFiltersKeybind",
+    Callback = function(Keybind)
+        runFilters(false)
+    end,
+})
 
 MainTab:CreateButton({
     Name = "Target Absolute Best Crystal",
